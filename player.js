@@ -116,24 +116,85 @@ var tracks = [
     }
 ];
 
-function loadCustomTracks() {
-    if (!storage || typeof storage.readdir !== "function") return;
+function tryLoadJsonFile(path) {
+    if (!storage || typeof storage.read !== "function") return false;
     try {
-        var files = storage.readdir("/music");
-        if (!files || !files.length) return;
-        for (var i = 0; i < files.length; i++) {
-            var fname = files[i];
-            if (fname.indexOf(".json") !== -1) {
-                var raw = storage.read("/music/" + fname);
-                if (raw) {
-                    var parsed = JSON.parse(raw);
-                    if (parsed && parsed.name && parsed.notes) {
-                        tracks.push(parsed);
-                    }
-                }
+        var raw = storage.read(path);
+        if (!raw || raw.length < 10) return false;
+        var sIdx = raw.indexOf("{");
+        var eIdx = raw.lastIndexOf("}");
+        if (sIdx === -1 || eIdx === -1) return false;
+        var cleanJson = raw.substring(sIdx, eIdx + 1);
+        var parsed = JSON.parse(cleanJson);
+        if (parsed && parsed.name && parsed.notes && parsed.notes.length > 0) {
+            for (var k = 0; k < tracks.length; k++) {
+                if (tracks[k].name === parsed.name) return true;
             }
+            tracks.push(parsed);
+            return true;
         }
     } catch (e) {}
+    return false;
+}
+
+function saveImportedPath(path) {
+    if (!storage || typeof storage.write !== "function") return;
+    try {
+        if (typeof storage.mkdir === "function") storage.mkdir("/music");
+        var old = "";
+        try { old = storage.read("/music/paths.txt") || ""; } catch (e0) {}
+        if (old.indexOf(path) === -1) {
+            var next = old ? (old + "\n" + path) : path;
+            if (typeof storage.remove === "function") try { storage.remove("/music/paths.txt"); } catch (e1) {}
+            storage.write("/music/paths.txt", next);
+        }
+    } catch (e2) {}
+}
+
+function loadCustomTracks() {
+    if (!storage) return;
+    var checkList = [
+        "/music/chorus.json",
+        "/chorus.json",
+        "/BruceJS/chorus.json",
+        "/music/song.json",
+        "/song.json"
+    ];
+    for (var c = 1; c <= 20; c++) {
+        checkList.push("/music/custom_" + c + ".json");
+    }
+    try {
+        var saved = storage.read("/music/paths.txt");
+        if (saved) {
+            var lines = saved.split("\n");
+            for (var l = 0; l < lines.length; l++) {
+                var p = lines[l].replace("\r", "");
+                if (p.length > 2) checkList.push(p);
+            }
+        }
+    } catch (e0) {}
+
+    for (var i = 0; i < checkList.length; i++) {
+        tryLoadJsonFile(checkList[i]);
+    }
+
+    if (typeof storage.readdir === "function") {
+        var dirs = ["/music", "/BruceJS", "/"];
+        for (var d = 0; d < dirs.length; d++) {
+            try {
+                var files = storage.readdir(dirs[d]);
+                if (files && files.length) {
+                    for (var f = 0; f < files.length; f++) {
+                        var fn = String(files[f]);
+                        if (fn.indexOf(".json") !== -1) {
+                            var fullP = (fn.charAt(0) === "/") ? fn : ((dirs[d] === "/" ? "/" : dirs[d] + "/") + fn);
+                            tryLoadJsonFile(fullP);
+                        }
+                    }
+                }
+            } catch (e1) {}
+        }
+    }
 }
 
 loadCustomTracks();
@@ -191,8 +252,9 @@ function addCustomMusic() {
     if (storage && typeof storage.write === "function") {
         try {
             if (typeof storage.mkdir === "function") storage.mkdir("/music");
-            var fn = "/music/custom_" + (tracks.length) + ".json";
+            var fn = "/music/custom_" + tracks.length + ".json";
             storage.write(fn, JSON.stringify(newTrack));
+            saveImportedPath(fn);
         } catch (e) {}
     }
 
@@ -203,6 +265,39 @@ function addCustomMusic() {
     display.setTextColor(C_CYAN);
     display.drawString("Notes: " + newNotes.length, 20, 68);
     delay(1100);
+}
+
+function importJsonFromBrowser() {
+    if (typeof dialog.pickFile !== "function") {
+        display.fill(C_BG);
+        display.setTextSize(1);
+        display.setTextColor(C_PINK);
+        display.drawString("File picker not supported", 20, 55);
+        delay(1000);
+        return;
+    }
+    var fpath = dialog.pickFile("/");
+    if (!fpath) return;
+    if (fpath.charAt(0) !== "/") fpath = "/" + fpath;
+
+    if (tryLoadJsonFile(fpath)) {
+        saveImportedPath(fpath);
+        display.fill(C_BG);
+        display.setTextSize(1);
+        display.setTextColor(C_YELLOW);
+        display.drawString("IMPORTED OK!", 20, 50);
+        display.setTextColor(C_CYAN);
+        display.drawString(fpath.substring(0, 32), 20, 68);
+        delay(1100);
+    } else {
+        display.fill(C_BG);
+        display.setTextSize(1);
+        display.setTextColor(C_PINK);
+        display.drawString("ERROR: BAD JSON FILE", 20, 50);
+        display.setTextColor(C_GRAY);
+        display.drawString(fpath.substring(0, 32), 20, 68);
+        delay(1200);
+    }
 }
 
 function fmtSec(ms) {
@@ -360,6 +455,7 @@ while (true) {
         menu.push((i + 1) + ". " + tracks[i].name + " [" + fmtSec(ms) + "]");
     }
     menu.push("+ Add Music");
+    menu.push("Import JSON File");
     menu.push("Exit Player");
 
     var picked = dialog.choice(menu);
@@ -367,6 +463,11 @@ while (true) {
 
     if (picked === "+ Add Music") {
         addCustomMusic();
+        continue;
+    }
+
+    if (picked === "Import JSON File") {
+        importJsonFromBrowser();
         continue;
     }
 
