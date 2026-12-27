@@ -4,7 +4,8 @@ try{WIF=require("wifi");}catch(e){}
 var BLK=D.color(0,0,0),WHT=D.color(255,255,255),GRN=D.color(35,215,65),CYN=D.color(0,215,255);
 var GLD=D.color(255,210,0),ORG=D.color(255,115,10),RED=D.color(225,25,25),PRP=D.color(185,45,230),DGR=D.color(24,28,36);
 
-var BDIR="/BruceJS/Utilities/.backup/",ST_F=BDIR+"installed.txt",CFG_F=BDIR+"os_cfg.txt",STAT_F=BDIR+"stats.txt",VER_F=BDIR+"vers.txt";
+var BDIR="/BruceJS/Utilities/.backup/",SELF_F="/BruceJS/GameBruce.js";
+var ST_F=BDIR+"installed.txt",CFG_F=BDIR+"os_cfg.txt",STAT_F=BDIR+"stats.txt",VER_F=BDIR+"vers.txt";
 var LAST_ERR="CONNECT WIFI FIRST!",SLASH=String.fromCharCode(47);
 var osCfg={sound:1,theme:0},THEMES=new Array(GLD,CYN,GRN,RED),T_NAMES=new Array("GOLD","CYBER CYAN","MATRIX GRN","BLOOD RED");
 
@@ -17,6 +18,7 @@ function getFS(){return(typeof S!=="undefined")?S:(typeof fs!=="undefined"?fs:nu
 function isWifiOn(){try{return WIF&&WIF.connected();}catch(e){return false;}}
 
 var RAW_G=new Array(
+  "GM5|GM5.js|GM5.js,/gm5_save.txt|4|20 official levels & 7 modes!|Cube, Ship, Ball, UFO & Spider!|27.12.2026|38 KB|ARCADE",
   "RED STICK REDEMPTION II (Super Hit)|rdr2.js|rdr2.js,/rdr2_save.txt|1|Arthur Morgan 1899 & 20 Guns!|6 Chapters, Dead Eye & Duels!|26.12.2026|15 KB|ACTION",
   "STICK THEFT AUTO II (Super Hit)|GTA2.js|GTA2.js,/sta2_save.txt|0|Bigger city, bridges & banks!|Rob banks, buy homes & cops!|26.12.2026|14 KB|ACTION",
   "RED STICK REDEMPTION (Hit)|rdr.js|rdr.js,/rdr_save.txt|1|Wild West open world & duels!|Hunt bounties, ride & rob trains!|26.12.2026|13 KB|ACTION",
@@ -129,7 +131,6 @@ function uiMenu(title,rightTxt,labels,cols,hint,startSel){
     delay(30);
   }
 }
-
 function delApp(name,fStr,withSaves){
   var f=getFS();if(!f)return;
   D.fill(BLK);D.drawRect(8,30,224,74,RED);D.setTextSize(1);
@@ -174,6 +175,56 @@ function wifiGet(name,fStr,dtStr,isUpd){
     beep(680,70);return true;
   }
   LAST_ERR=err?err.substring(0,26):"CONN ERR (RETRY)";return false;
+}
+
+function updateSelfOS(){
+  if(!isWifiOn()){
+    D.fill(BLK);D.drawRect(14,34,212,66,RED);D.setTextColor(RED);
+    drB("CONNECT WIFI FIRST!",46,58);beep(140,150);delay(1100);return false;
+  }
+  var f=getFS();if(!f)return false;
+  D.fill(BLK);D.drawRect(8,24,224,86,PRP);D.setTextSize(1);
+  D.setTextColor(GLD);drB("UPDATING STICK STORE OS",14,32);
+  D.setTextColor(CYN);drB("Fetching latest GameBruce.js",14,46);D.drawRect(18,76,204,10,WHT);
+  if(typeof Duktape!=="undefined")Duktape.gc();
+
+  var url="http:"+SLASH+SLASH+"lingering-cell-f212.zarovlev-151215.workers.dev"+SLASH+"GameBruce.js";
+  var ok=false,err="";
+  for(var a=0;a<3;a++){
+    try{
+      var r=WIF.httpFetch(url,{method:"GET",headers:{"Connection":"close","User-Agent":"BruceStick"}});
+      if(r&&r.body&&r.body.length>500&&r.body.indexOf("STICK STORE OS")!==-1){
+        if(f.remove)try{f.remove(SELF_F);}catch(e0){}
+        f.write(SELF_F,r.body);
+        if(f.remove)try{f.remove(BDIR+"GameBruce.js");}catch(e1){}
+        f.write(BDIR+"GameBruce.js",r.body);
+        ok=true;
+      }
+      r=null;if(typeof Duktape!=="undefined")Duktape.gc();if(ok)break;
+    }catch(e2){err=String(e2);}
+    delay(350);
+  }
+  for(var p=1;p<=20;p++){D.drawFillRect(20,78,Math.floor((p/20)*200),6,PRP);delay(35);}
+  D.fill(BLK);D.drawRect(14,34,212,66,ok?GRN:RED);D.setTextColor(ok?GRN:RED);
+  drB(ok?"OS UPDATED! REBOOTING...":(err?err.substring(0,25):"UPDATE FAILED"),24,58);
+  beep(ok?800:140,180);delay(1200);
+  return ok;
+}
+
+function updateAllApps(){
+  if(!isWifiOn()){
+    D.fill(BLK);D.drawRect(14,34,212,66,RED);D.setTextColor(RED);
+    drB("CONNECT WIFI FIRST!",46,58);beep(140,150);delay(1100);return;
+  }
+  var all=GAMES.concat(UTILS),uCnt=0;
+  for(var i=0;i<all.length;i++){
+    var it=at(all,i),mf=at(it,1),dt=at(it,6);
+    if(isInst(mf)&&hasUpdate(mf,dt)){
+      if(wifiGet(at(it,0),at(it,2),dt,true))uCnt++;
+    }
+  }
+  D.fill(BLK);D.drawRect(14,34,212,66,CYN);D.setTextColor(CYN);
+  drB(uCnt>0?("UPDATED APPS: "+uCnt):"ALL APPS UP TO DATE!",42,58);beep(740,150);delay(1200);
 }
 
 function installAllHits(){
@@ -262,7 +313,10 @@ function browseList(base,title,flt){
   var list=new Array(),sel=0;
   for(var i=0;i<base.length;i++){
     var it=at(base,i),nm=at(it,0);
-    if(flt==="ALL"||(flt==="INST"&&isInst(at(it,1)))||(flt==="HIT"&&nm.indexOf("Hit)")!==-1)||(flt.indexOf("CH:")===0&&nm.charAt(0)===flt.charAt(3))||at(it,8)===flt)list.push(it);
+    if(flt==="ALL"||flt==="SIZE"||(flt==="INST"&&isInst(at(it,1)))||(flt==="HIT"&&nm.indexOf("Hit)")!==-1)||(flt.indexOf("CH:")===0&&nm.charAt(0)===flt.charAt(3))||at(it,8)===flt)list.push(it);
+  }
+  if(flt==="SIZE"){
+    list.sort(function(a,b){return (parseInt(at(a,7),10)||0)-(parseInt(at(b,7),10)||0);});
   }
   while(true){
     var lbl=new Array(),col=new Array(),tc=tCol();
@@ -303,15 +357,15 @@ var tab=0;
 while(true){
   var runPath="",allApps=GAMES.concat(UTILS),instCnt=0;
   for(var i=0;i<allApps.length;i++)if(isInst(at(at(allApps,i),1)))instCnt++;
-  tab=uiMenu("STICK STORE OS v3.2","v3.2",new Array("MY LIBRARY ("+instCnt+")","GAME STORE","UTILITIES","SETTINGS","EXIT OS"),new Array(GRN,tCol(),CYN,PRP,RED),"",tab);
+  tab=uiMenu("STICK STORE OS v4.0","v4.0",new Array("MY LIBRARY ("+instCnt+")","GAME STORE","UTILITIES","SETTINGS","EXIT OS"),new Array(GRN,tCol(),CYN,PRP,RED),"",tab);
   if(tab===-1||tab===4)break;
   if(tab===0)runPath=browseList(allApps,"MY LIBRARY","INST");
   else if(tab===1){
-    var gs=new Array("RAND","SEARCH","ALL","HIT","ACTION","SANDBOX","RACING","STRATEGY","ARCADE","CLICKER","RPG","HORROR","PUZZLE","SIMULATOR","BACK");
-    var gl=new Array("RANDOM GAME (ROULETTE)","SEARCH BY LETTER (A-Z)","ALL GAMES (18)","HIT GAMES (6)","ACTION / SHOOTER","SANDBOX / CRAFT","RACING / TAXI","STRATEGY / TD","ARCADE","CLICKER / TYCOON","RPG / DUNGEON","HORROR / SURVIVAL","PUZZLE / LOGIC","SIMULATOR","< BACK");
+    var gs=new Array("RAND","SEARCH","SIZE","ALL","HIT","ACTION","SANDBOX","RACING","STRATEGY","ARCADE","CLICKER","RPG","HORROR","PUZZLE","SIMULATOR","BACK");
+    var gl=new Array("RANDOM GAME (ROULETTE)","SEARCH BY LETTER (A-Z)","SORT BY SIZE (2-38 KB)","ALL GAMES (19)","HIT GAMES (6)","ACTION / SHOOTER","SANDBOX / CRAFT","RACING / TAXI","STRATEGY / TD","ARCADE (GM5)","CLICKER / TYCOON","RPG / DUNGEON","HORROR / SURVIVAL","PUZZLE / LOGIC","SIMULATOR","< BACK");
     var gSel=0;
     while(true){
-      var gc=new Array();for(var x=0;x<gl.length;x++)gc.push(x<2?CYN:(x===gl.length-1?RED:tCol()));
+      var gc=new Array();for(var x=0;x<gl.length;x++)gc.push(x<3?CYN:(x===gl.length-1?RED:tCol()));
       gSel=uiMenu("SELECT GENRE","",gl,gc,"",gSel);
       if(gSel===-1||gSel===gl.length-1)break;
       if(gSel===0){
@@ -336,13 +390,15 @@ while(true){
   }else if(tab===3){
     var sSel=0;
     while(true){
-      sSel=uiMenu("OS SETTINGS","v3.2",new Array("1. STORAGE & STATS","2. INSTALL ALL HITS (6)","3. SOUND: "+(osCfg.sound?"ON":"OFF"),"4. THEME: "+at(T_NAMES,osCfg.theme),"5. RESET LAUNCH STATS","< BACK"),new Array(tCol(),GRN,tCol(),tCol(),ORG,RED),"",sSel);
-      if(sSel===-1||sSel===5)break;
-      if(sSel===0)showStats();
-      else if(sSel===1)installAllHits();
-      else if(sSel===2){osCfg.sound=osCfg.sound?0:1;rwFile(CFG_F,osCfg.sound+"|"+osCfg.theme);}
-      else if(sSel===3){osCfg.theme=(osCfg.theme+1)%4;rwFile(CFG_F,osCfg.sound+"|"+osCfg.theme);}
-      else if(sSel===4){rwFile(STAT_F,"");beep(500,50);}
+      sSel=uiMenu("OS SETTINGS","v4.0",new Array("1. UPDATE STICK STORE OS","2. UPDATE ALL INSTALLED","3. INSTALL ALL HITS (6)","4. STORAGE & LAUNCH STATS","5. SOUND: "+(osCfg.sound?"ON":"OFF"),"6. THEME: "+at(T_NAMES,osCfg.theme),"7. RESET OS CACHE & STATS","< BACK"),new Array(PRP,CYN,GRN,tCol(),tCol(),tCol(),ORG,RED),"",sSel);
+      if(sSel===-1||sSel===7)break;
+      if(sSel===0){if(updateSelfOS()){runPath=SELF_F;break;}}
+      else if(sSel===1)updateAllApps();
+      else if(sSel===2)installAllHits();
+      else if(sSel===3)showStats();
+      else if(sSel===4){osCfg.sound=osCfg.sound?0:1;rwFile(CFG_F,osCfg.sound+"|"+osCfg.theme);}
+      else if(sSel===5){osCfg.theme=(osCfg.theme+1)%4;rwFile(CFG_F,osCfg.sound+"|"+osCfg.theme);}
+      else if(sSel===6){rwFile(STAT_F,"");rwFile(VER_F,"");beep(500,50);}
     }
   }
   if(runPath!==""){
@@ -352,4 +408,3 @@ while(true){
     code=null;if(typeof Duktape!=="undefined")Duktape.gc();wRel();beep(440,60);delay(120);
   }
 }
-
