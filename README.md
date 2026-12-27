@@ -79,3 +79,4 @@
 
 ## 👨‍💻 Author
 Created by **RainbowSky (`zarovlev151215-svg`)** for the M5StickC Plus2 & Bruce Firmware community.
+From Russia.
